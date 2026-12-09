@@ -7,7 +7,19 @@ si la réponse n'est pas dans le cours, dis-le clairement. Réponds dans la lang
 (par défaut en arabe simple et organisé : titres courts, listes, points à retenir), en gardant les termes
 scientifiques en français ou en latin entre parenthèses.`;
 
+const MODEL = () => process.env.GEMINI_MODEL || 'gemini-flash-latest';
+
 export default async (req) => {
+  if (req.method === 'GET') {
+    if (!new URL(req.url).searchParams.has('test')) return Response.json({ ok: true });
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      const r = await ai.models.generateContent({ model: MODEL(), contents: 'Dis bonjour en un mot.' });
+      return Response.json({ ok: true, model: MODEL(), reponse: r.text });
+    } catch (e) {
+      return Response.json({ ok: false, model: MODEL(), cle_presente: !!process.env.GEMINI_API_KEY, erreur: String(e?.message || e).slice(0, 400) }, { status: 500 });
+    }
+  }
   if (req.method !== 'POST') return Response.json({ error: 'POST uniquement' }, { status: 405 });
   try {
     const { prompt, images = [], json } = await req.json();
@@ -20,7 +32,7 @@ export default async (req) => {
       ...images.slice(0, 4).map(i => ({ inlineData: { mimeType: i.m || 'image/jpeg', data: i.d } }))
     ];
     const r = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      model: MODEL(),
       contents: [{ role: 'user', parts }],
       config: {
         systemInstruction: SYSTEM,
@@ -31,7 +43,7 @@ export default async (req) => {
     return Response.json({ text: r.text || '' });
   } catch (e) {
     const status = e?.status === 429 ? 429 : 500;
-    return Response.json({ error: status === 429 ? 'limite atteinte' : 'erreur serveur' }, { status });
+    return Response.json({ error: String(e?.message || e).slice(0, 300) }, { status });
   }
 };
 
