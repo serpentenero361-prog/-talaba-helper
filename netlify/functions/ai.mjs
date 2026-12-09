@@ -7,8 +7,7 @@ si la réponse n'est pas dans le cours, dis-le clairement. Réponds dans la lang
 (par défaut en arabe simple et organisé : titres courts, listes, points à retenir), en gardant les termes
 scientifiques en français ou en latin entre parenthèses.`;
 
-const MODEL = () => process.env.GEMINI_MODEL || 'gemini-flash-latest';
-
+const MODEL = () => process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 export default async (req) => {
   if (req.method === 'GET') {
     if (!new URL(req.url).searchParams.has('test')) return Response.json({ ok: true });
