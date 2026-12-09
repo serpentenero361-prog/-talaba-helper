@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Futurs vétérinaires</title>
+<meta name="claude:search" content="Page de révision pour étudiants vétérinaires. On ajoute des cours en texte, PDF ou PowerPoint, puis l’IA crée un résumé, un QCM, des schémas à légender et des textes à trous.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef5f2;--card:#fff;--ink:#12332f;--main:#0d6b5f;--on:#fff;--line:#c5dad3;--hi:#f2b134;--ok:#1d7a3a;--no:#b3261e;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1c1a;--card:#132a27;--ink:#e3f1ed;--main:#52c2af;--on:#06201c;--line:#2a4a44;--ok:#6fd58c;--no:#ff9d94;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0c1c1a;--card:#132a27;--ink:#e3f1ed;--main:#52c2af;--on:#06201c;--line:#2a4a44;--ok:#6fd58c;--no:#ff9d94;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:20px 16px 60px}
+h1{font:800 clamp(1.7rem,7vw,2.6rem)/1.12 'Bricolage Grotesque',system-ui;color:var(--main);border-bottom:6px solid var(--hi);padding-bottom:16px}
+h2{font:800 1.25rem 'Bricolage Grotesque',system-ui;margin-top:28px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+input,textarea,select,button{font:inherit;color:inherit;max-width:100%}
+input[type=text],textarea,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin:4px 0}
+button{background:var(--main);color:var(--on);border:0;border-radius:8px;padding:10px 14px;margin:4px 4px 4px 0;cursor:pointer}
+button.alt{background:transparent;color:var(--main);border:1px solid var(--main)}button:disabled{opacity:.5}
+label.opt{display:block;padding:4px 0}.ok{color:var(--ok);font-weight:700}.no{color:var(--no)}
+.blank{display:inline-block;width:11ch!important;padding:2px 6px!important}
+.fig{position:relative}.fig img{width:100%;display:block}
+.pin{position:absolute;background:var(--hi);color:#222;border:1px solid #222;display:flex;align-items:center;justify-content:center;font:700 12px system-ui;min-width:18px;min-height:16px}
+#msg{position:sticky;bottom:0;background:var(--hi);color:#222;padding:8px 12px;border-radius:8px}#msg:empty{display:none}
+</style></head><body><main>
+<h1>Bienvenue sur ma page dédiée à la médecine vétérinaire, pour devenir les vétérinaires de demain.</h1>
+<div class="box"><p>Pour toutes les années d’études vétérinaires, destiné aux étudiants en Algérie.</p><p>Les schémas à légender viennent du cours que vous envoyez (PDF), et vos exercices évaluent votre niveau.</p><p>L’exactitude est essentielle : l’IA travaille à partir de votre cours, mais elle peut se tromper. Vérifiez toujours avec le cours ou le professeur.</p></div>
+<h2>Mon compte</h2><div class="box"><label>Mon pseudo (n’importe quel nom)<input type="text" id="pseudo" maxlength="30"></label><p id="hello"></p><div id="scores"></div></div>
+<h2>Mes cours</h2><div id="lessons"></div><button class="alt" id="add">Ajouter un cours</button>
+<h2>S’entraîner</h2>
+<div class="box"><label>Cours à réviser<select id="sel"></select></label>
+<label>Exemples de questions du professeur (facultatif)<textarea id="style" rows="3" placeholder="Collez d’anciens examens pour imiter son style"></textarea></label>
+<label>Poser une question sur le cours<input type="text" id="qa" placeholder="اكتب سؤالك هنا"></label><button id="ask">Répondre</button><button id="easy">Expliquer simplement</button><br><button id="sum">Résumer le cours</button><button id="map">Résumé en schéma</button><button id="qcm">Créer un QCM de 100 questions</button><button id="gap">Créer un texte à trous</button>
+<label>Page du PDF contenant un schéma <input type="text" id="page" inputmode="numeric" placeholder="ex. 3"></label>
+<button id="fig">Créer un schéma à légender</button><button class="alt" id="stop" hidden>Arrêter</button></div>
+<div id="msg" role="status"></div><div id="out" dir="auto"></div>
+<p>Créé par Maadjel Fatima Zohra Zahra</p></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+let lessons=[],pdfs={},ctl=null,sample=null;
+try{lessons=JSON.parse(localStorage.getItem('cours'))||[]}catch(e){}
+const say=t=>$('msg').textContent=t;
+
+const xmlText=(x,p,t)=>[...new DOMParser().parseFromString(x,'application/xml').getElementsByTagName(p)].map(n=>[...n.getElementsByTagName(t)].map(y=>y.textContent).join('')).join('\n');
+async function ocr(blobs){if(!sample)throw new Error('L’IA est nécessaire pour lire les images et les PDF scannés : ouvrez la page publiée sur claude.ai.');
+ const r=await sample('Transcris fidèlement tout le texte de ces images de cours, dans l’ordre, en gardant la langue d’origine. Pour chaque schéma, indique sa légende et ses éléments étiquetés. Texte seul.',{images:blobs});return r.text}
+const jpg=async(pg,w)=>{const v=pg.getViewport({scale:w/pg.getViewport({scale:1}).width}),c=el('canvas',{width:v.width,height:v.height});await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return new Promise(r=>c.toBlob(r,'image/jpeg',.85))};
+async function readFile(file,l){const n=file.name.toLowerCase();
+ if(n.endsWith('.pptx')){const z=await JSZip.loadAsync(file),num=k=>+k.match(/(\d+)\.xml/)[1];
+  const names=Object.keys(z.files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((x,y)=>num(x)-num(y));let t='';
+  for(const k of names)t+=xmlText(await z.file(k).async('string'),'a:p','a:t')+'\n';return t}
+ if(n.endsWith('.docx')){const z=await JSZip.loadAsync(file);return xmlText(await z.file('word/document.xml').async('string'),'w:p','w:t')}
+ if(n.endsWith('.pdf')){const d=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;pdfs[l.id]=d;let t='';
+  for(let i=1;i<=d.numPages;i++){const c=await(await d.getPage(i)).getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n'}
+  if(t.replace(/\s/g,'').length>=40*d.numPages)return t;
+  let o='';for(let i=1;i<=d.numPages;i+=2){say('PDF scanné : lecture des pages '+i+' à '+Math.min(i+1,d.numPages)+' sur '+d.numPages+'…');
+   const b=[await jpg(await d.getPage(i),1400)];if(i<d.numPages)b.push(await jpg(await d.getPage(i+1),1400));o+=await ocr(b)+'\n'}return o}
+ if(file.type.startsWith('image/')||/\.(png|jpe?g|webp|gif)$/.test(n))return ocr([file]);
+ const t=await file.text();if(/\.html?$/.test(n))return new DOMParser().parseFromString(t,'text/html').body.textContent;
+ if(n.endsWith('.rtf'))return t.replace(/\\[a-z]+-?\d* ?|[{}]/g,'');return t}
+let col=null,data={},timers={},chain={},sent={},qz=null,st;
+function put(k,v){if(v)data[k]=v;else delete data[k];try{localStorage.setItem('veto_data',JSON.stringify(data))}catch(e){say('Mémoire du navigateur pleine.')}}
+const save=()=>{ const ids=new Set(lessons.map(l=>'c_'+l.id));
+ lessons.forEach(l=>{const k='c_'+l.id,j=JSON.stringify({...l,text:l.text.slice(0,200000)});if(sent[k]!==j){sent[k]=j;put(k,{j})}});
+ Object.keys(sent).forEach(k=>{if(!ids.has(k)){delete sent[k];put(k,null)}})};
+const matiere=l=>(l.m||'').trim()||l.title;
+function scores(){const g={};Object.entries(data).forEach(([k,v])=>{if(k.startsWith('r_')&&v){(g[v.m]=g[v.m]||[]).push(v)}});
+ $('scores').replaceChildren(...Object.entries(g).map(([m,r])=>{const av=r.reduce((a,x)=>a+x.note,0)/r.length;return el('p',{textContent:`${m} : ${av.toFixed(2)}/20, ${r.length} exercice(s), niveau ${av>=16?'avancé':av>=10?'moyen':'débutant'}`})}));
+ if(!Object.keys(g).length)$('scores').textContent='Pas encore de score.';
+ const n=data.profil&&data.profil.pseudo;$('hello').textContent=n?'Bonjour '+n+' !':''}
+function record(m,t,type,n,total,rep_){if(!total)return;put('r_'+Date.now(),{m,t,type,note:n/total*20,j:JSON.stringify(rep_)});scores()}
+$('pseudo').oninput=()=>{put('profil',{pseudo:$('pseudo').value});scores()};
+function addQ(q,i){const ex=el('p'),boxes=q.o.map((o,n)=>el('input',{type:'checkbox',checked:(qz.ch[i]||[]).includes(n),onchange:()=>{qz.ch[i]=boxes.flatMap((c,k)=>c.checked?[k]:[]);draft()}}));
+ const rows=boxes.map((c,n)=>el('label',{className:'opt'},c,' '+q.o[n]));$('out').append(el('div',{className:'box'},el('strong',{textContent:(i+1)+'. '+q.q}),...rows,ex));
+ st.push(()=>{let err=0;boxes.forEach((c,n)=>{const t=q.a.includes(n);if(t!==c.checked)err++;c.disabled=true;rows[n].className='opt'+(t?' ok':c.checked?' no':'')});
+  const none=!boxes.some(c=>c.checked),pts=none||err>1?0:err?0.5:1;ex.textContent=(none?'Sans réponse':err+' erreur(s)')+' : '+pts+' point. '+(q.e||'');return pts})}
+const draft=()=>put('brouillon',{j:JSON.stringify(qz)});
+function finish(){const score=el('p',{className:'ok'}),b=el('button',{textContent:'Corriger',onclick:()=>{const p=st.map(f=>f()),tot=p.reduce((a,x)=>a+x,0);b.disabled=true;
+ score.textContent=`Note : ${tot}/${p.length}, soit ${(tot/p.length*20).toFixed(2)}/20.`;record(qz.m,qz.t,'qcm',tot,p.length,qz.qs.map((q,i)=>({q:q.q,choix:(qz.ch[i]||[]).map(n=>q.o[n]),pts:p[i]})));put('brouillon',null)}});$('out').append(b,score)}
+const newL=()=>({id:Date.now(),title:'Cours '+(lessons.length+1),text:''});
+function options(){const v=$('sel').value;$('sel').replaceChildren(...lessons.map(l=>el('option',{value:l.id,textContent:l.title})));if(lessons.some(l=>l.id==v))$('sel').value=v}
+function draw(){$('lessons').replaceChildren(...lessons.map(l=>{
+ const t=el('input',{type:'text',value:l.title,ariaLabel:'Titre',oninput:()=>{l.title=t.value;save();options()}});
+ const a=el('textarea',{rows:4,value:l.text,placeholder:'Écrivez ou collez le cours ici',oninput:()=>{l.text=a.value;save()}});
+ const f=el('input',{type:'file',multiple:true,accept:'.pdf,.pptx,.docx,.txt,.md,.csv,.html,.htm,.rtf,image/*',onchange:async()=>{const files=[...f.files];if(!files.length)return;delete pdfs[l.id];const parts=[];
+  try{for(const file of files){say('Lecture de '+file.name+'…');parts.push(await readFile(file,l))}
+   l.text=parts.join('\n\n').trim();a.value=l.text;save();say(l.text?'Cours ajouté ('+l.text.length+' caractères).':'Aucun texte trouvé dans ce fichier.')}
+  catch(e){say(e&&e.message?e.message:'Impossible de lire ce fichier.')}}});
+ const x=el('button',{className:'alt',textContent:'Supprimer',onclick:()=>{if(x.textContent!=='Confirmer'){x.textContent='Confirmer';return}lessons=lessons.filter(y=>y!==l);save();draw()}});
+ const m=el('input',{type:'text',value:l.m||'',placeholder:'Matière (ex. Anatomie)',oninput:()=>{l.m=m.value;save()}});
+ return el('div',{className:'box'},t,m,a,f,x)}));options()}
+$('add').onclick=()=>{lessons.push(newL());save();draw()};
+if(!lessons.length)lessons=[newL()];draw();
+const lesson=()=>lessons.find(l=>l.id==$('sel').value);
+async function run(fn){if(!sample){say('L’IA n’est pas disponible.');return}
+ const bs=['ask','easy','sum','map','qcm','gap','fig'].map($);bs.forEach(b=>b.disabled=true);ctl=new AbortController();$('stop').hidden=false;
+ try{await fn()}catch(e){say(e.code==='rate_limited'?'Limite atteinte, réessayez plus tard.':'Génération interrompue. '+(e.message||''))}
+ bs.forEach(b=>b.disabled=false);$('stop').hidden=true}
+$('stop').onclick=()=>ctl&&ctl.abort();
+const need=()=>{const l=lesson();if(!l||l.text.length<100){say('Ajoutez d’abord un cours (au moins quelques phrases).');return null}return l};
+const box=t=>{const b=el('div',{className:'box',dir:'auto'});b.style.whiteSpace='pre-wrap';b.textContent=t;$('out').replaceChildren(b)};
+$('ask').onclick=()=>run(async()=>{const l=need();if(!l)return;const q=$('qa').value.trim();if(!q){say('Écrivez d’abord votre question.');return}say('Réponse en cours…');
+ const r=await sample(`أجب عن سؤال الطالب بالعربية وبشكل مبسط، اعتماداً على الدرس التالي فقط. إذا لم يوجد الجواب في الدرس فقل ذلك صراحة ولا تخمّن.\nالسؤال: ${q}\nالدرس:\n${l.text.slice(0,40000)}`,{signal:ctl.signal});box(r.text);say('')});
+$('easy').onclick=()=>run(async()=>{const l=need();if(!l)return;say('Explication en cours…');
+ const r=await sample(`اشرح هذا الدرس للطالب بالعربية الفصحى المبسطة خطوة بخطوة، مع مثال أو تشبيه عند الحاجة، دون إضافة معلومات من خارج الدرس. أبقِ المصطلحات العلمية بالفرنسية بين قوسين.\n${l.text.slice(0,40000)}`,{signal:ctl.signal});box(r.text);say('')});
+$('sum').onclick=()=>run(async()=>{const l=need();if(!l)return;const body=el('div',{className:'box',dir:'auto'});body.style.whiteSpace='pre-wrap';$('out').replaceChildren(body);
+ const size=12000,total=Math.ceil(l.text.length/size);
+ for(let i=0;i<total;i++){say(`Résumé en cours : partie ${i+1}/${total}…`);const p=el('p');body.append(p);
+  const r=await sample(`لخّص هذا الجزء من الدرس للطالب بالعربية، بأسلوب منظم ومبسط: عناوين قصيرة، نقاط، التعاريف والأرقام المهمة فقط كما وردت في الدرس دون إضافة أي معلومة، ثم فقرة «للحفظ». أبقِ المصطلحات العلمية بالفرنسية بين قوسين. نص عادي بدون رموز Markdown.\n${l.text.slice(i*size,(i+1)*size)}`,{signal:ctl.signal,onText:({text})=>p.textContent=text});p.textContent=r.text+(r.truncated?' (résumé coupé)':'')}
+ say('Résumé prêt.')});
+$('qcm').onclick=()=>run(async()=>{const l=need();if(!l)return;$('out').replaceChildren();st=[];qz={m:matiere(l),t:l.title,qs:[],ch:[]};
+ const size=24000,parts=Math.ceil(l.text.length/size);
+ try{for(let b=0;b<30&&qz.qs.length<100;b++){say(`Questions prêtes : ${qz.qs.length}/100…`);const k=parts>10?Math.floor(b*parts/30):b%parts;
+  const r=await sample.json(`Tu es professeur de médecine vétérinaire. Rédige ${Math.min(5,100-qz.qs.length)} QCM d’examen en français, uniquement d’après le cours. Vérifie chaque réponse dans le cours avant de répondre. Propositions très proches, une ou plusieurs justes. Style du professeur : ${$('style').value||'aucun exemple'}. Ne répète pas : ${qz.qs.slice(-40).map(q=>q.q).join(' | ')}. JSON seul : [{"q":"","o":["","","",""],"a":[0],"e":"explication courte"}]\nCOURS:\n${l.text.slice(k*size,(k+1)*size)}`,{signal:ctl.signal,cache:false});
+  for(const q of r){if(!Array.isArray(q.o)||!Array.isArray(q.a)||qz.qs.length>=100)continue;qz.qs.push(q);addQ(q,qz.qs.length-1)}draft()}
+  say(qz.qs.length+' questions prêtes.')}finally{if(qz.qs.length)finish()}});
+$('map').onclick=()=>run(async()=>{const l=need();if(!l)return;say('Création du schéma…');
+ $('out').replaceChildren();const total=Math.ceil(l.text.length/12000);
+ for(let i=0;i<total;i++){say(`Schéma : partie ${i+1}/${total}…`);
+ const r=await sample.json(`لخّص هذا الجزء من الدرس في مخطط بالعربية وبدقة دون إضافة معلومات، مع إبقاء المصطلحات العلمية بالفرنسية بين قوسين. JSON seul : {"titre":"","branches":[{"nom":"","points":[""]}]}\n${l.text.slice(i*12000,(i+1)*12000)}`,{signal:ctl.signal});
+ const root=el('div',{className:'box'},el('strong',{textContent:r.titre}));
+ r.branches.forEach(b=>{const d=el('div',{className:'box'},el('strong',{textContent:'↳ '+b.nom}),el('ul',{},...b.points.map(x=>el('li',{textContent:x}))));d.style.borderLeft='5px solid var(--main)';root.append(d)});
+ $('out').append(root)}
+ say('Schéma prêt.')});
+$('gap').onclick=()=>run(async()=>{const l=need();if(!l)return;say('Création du texte…');
+ const r=await sample(`Écris en français un paragraphe de révision d’après ce cours, avec 10 à 15 mots clés à trouver, chacun entre doubles crochets comme [[mot]]. Texte seul.\n${l.text.slice(0,40000)}`,{signal:ctl.signal,cache:false});
+ const p=el('p'),list=[];r.text.split(/\[\[(.*?)\]\]/).forEach((s,i)=>{if(i%2){const n=el('input',{type:'text',className:'blank',ariaLabel:'Trou'});list.push([n,s]);p.append(n)}else p.append(s)});
+ const res=el('p'),norm=s=>s.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+ $('out').replaceChildren(el('div',{className:'box'},p,el('button',{textContent:'Corriger',onclick:()=>{let n=0;const miss=[];list.forEach(([i,a],j)=>{if(norm(i.value)===norm(a))n++;else miss.push(`${j+1} : ${a}`)});res.textContent=`${n}/${list.length}. ${miss.join(', ')}`;if(!res.dataset.done){res.dataset.done=1;record(matiere(l),l.title,'trous',n,list.length,list.map(([i])=>i.value))}}}),res));say('')});
+$('fig').onclick=()=>run(async()=>{const l=lesson(),d=l&&pdfs[l.id],n=+$('page').value;
+ if(!d||!(n>=1&&n<=d.numPages)){say('Importez le PDF (à nouveau après rechargement) et indiquez un numéro de page valide.');return}
+ say('Analyse du schéma…');const pg=await d.getPage(n),v=pg.getViewport({scale:1400/pg.getViewport({scale:1}).width}),c=el('canvas',{width:v.width,height:v.height});
+ await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+ const r=await sample.json('Repère les légendes du schéma anatomique ou biologique de cette image. JSON seul : [{"mot":"texte de la légende","x":0,"y":0,"w":0,"h":0}] où x,y (coin haut gauche), w,h encadrent le texte de la légende, en pourcentage de l’image. [] si aucun schéma.',{images:[blob],signal:ctl.signal});
+ if(!r.length){say('Aucun schéma légendé trouvé sur cette page.');return}
+ const fig=el('div',{className:'fig'},el('img',{src:c.toDataURL('image/jpeg',.85),alt:'Schéma à légender'})),res=el('p'),list=[];
+ const rows=r.map((m,i)=>{const pin=el('span',{className:'pin',textContent:i+1});Object.assign(pin.style,{left:+m.x+'%',top:+m.y+'%',width:+m.w+'%',height:+m.h+'%'});fig.append(pin);const inp=el('input',{type:'text'});list.push([inp,m.mot]);return el('label',{className:'opt'},'Légende '+(i+1),inp)});
+ $('out').replaceChildren(el('div',{className:'box'},fig,...rows,el('button',{textContent:'Corriger',onclick:()=>{const nz=x=>x.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,''),n=list.filter(([i,a])=>nz(i.value)===nz(a)).length;res.textContent=`${n}/${list.length}. `+list.map(([,a],i)=>`${i+1} : ${a}`).join(' ; ');if(!res.dataset.done){res.dataset.done=1;record(matiere(l),l.title,'schéma',n,list.length,list.map(([i])=>i.value))}}}),res));say('')});
+const WORKER_URL='/api/ai';
+const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r({m:b.type||'image/jpeg',d:f.result.split(',')[1]});f.readAsDataURL(b)});
+async function ask(prompt,o={}){const images=o.images?await Promise.all(o.images.map(b64)):[];
+ const r=await fetch(WORKER_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,images,json:!!o.json}),signal:o.signal});
+ if(!r.ok)throw Object.assign(new Error(r.status===429?'Limite atteinte':'Erreur du serveur IA'),{code:r.status===429?'rate_limited':'err'});
+ const d=await r.json();return{text:d.text||''}}
+sample=Object.assign(ask,{json:async(p,o={})=>{const r=await ask(p,{...o,json:true});return JSON.parse(r.text.replace(/```json|```/g,'').trim())}});
+try{data=JSON.parse(localStorage.getItem('veto_data'))||{}}catch(e){data={}}
+const mine=Object.keys(data).filter(k=>k.startsWith('c_')).map(k=>{sent[k]=data[k].j;return JSON.parse(data[k].j)});
+if(mine.length){lessons=mine;draw()}$('pseudo').value=data.profil?.pseudo||'';
+if(data.brouillon){qz=JSON.parse(data.brouillon.j);st=[];$('out').replaceChildren();qz.qs.forEach(addQ);finish()}
+scores();
+</script></body></html>
